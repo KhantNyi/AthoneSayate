@@ -1,0 +1,117 @@
+/** Local-only tests for the Shortcuts patterns, import contract and review state. */
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { createHash } = require("node:crypto");
+const ts = require("typescript");
+
+// Stub Supabase at the module boundary. Never read .env or send a network request.
+function load(path, dependencies = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(path, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+  });
+  const exports = {};
+  new Function("exports", "require", outputText)(exports, name => {
+    assert.ok(Object.hasOwn(dependencies, name), "Unexpected dependency " + name);
+    return dependencies[name];
+  });
+  return exports;
+}
+
+const shortcut = load("apps/web/lib/shortcut.ts");
+const card = new RegExp(shortcut.cardPattern);
+const mobile = new RegExp(shortcut.mobilePattern);
+const cardText = "12/01 08:45 You used Be1st No. x'0000 at TEST*SHOP Amt 248.00 bt";
+const mobileText = "Withdrawal/transfer/payment from your account x0000 of Bt 2000 via MOBILE; the available balance is Bt 98765.43";
+
+function extract(pattern, text) {
+  const match = pattern.exec(text);
+  return match?.[1].replaceAll(",", "");
+}
+
+assert.equal(extract(card, cardText), "248.00");
+assert.equal(extract(card, shortcut.cardExample), "248.00");
+assert.equal(extract(mobile, shortcut.mobileExample), "2000");
+assert.equal(mobile.exec(shortcut.mobileExample).length, 2);
+assert.ok(!mobile.exec(shortcut.mobileExample)[0].includes("98765"));
+assert.equal(extract(card, cardText.replace("TEST*SHOP", "OTP 123456")), undefined);
+assert.equal(extract(card, cardText.replace("TEST*SHOP", "SHOP Amt 99.00 bt")), undefined);
+assert.equal(extract(card, cardText.replace("0000", "000000")), undefined);
+assert.equal(extract(mobile, mobileText + " OTP 123456"), undefined);
+assert.equal(extract(mobile, mobileText + "\n" + mobileText), undefined);
+assert.equal(extract(mobile, mobileText.replace("98765.43", "unknown")), undefined);
+assert.equal(extract(card, cardText.replace("248.00", "11,123.40")), "11123.40");
+assert.equal(extract(mobile, mobileText), "2000");
+assert.equal(extract(mobile, mobileText.replace("2000", "2,000.25")), "2000.25");
+assert.equal(extract(mobile, mobileText.replace("2000", "")), undefined);
+assert.equal(extract(mobile, mobileText.replace("2000", "2,00")), undefined);
+for (const text of ["OTP 111111", "Balance is Bt 1000", "Deposit of Bt 4000", "OTP " + cardText]) {
+  assert.equal(extract(card, text), undefined);
+  assert.equal(extract(mobile, text), undefined);
+}
+assert.equal(extract(card, mobileText), undefined);
+assert.equal(extract(mobile, cardText), undefined);
+
+const calls = [];
+let outcome = "saved";
+const { POST } = load("apps/web/app/api/shortcuts/expense/route.ts", {
+  "node:crypto": require("node:crypto"),
+  "@/lib/shortcut": shortcut,
+  "@athonesayate/shared/supabase": {
+    createSupabaseServiceClient: () => ({
+      rpc: async (name, args) => {
+        assert.equal(name, "import_shortcut_expense");
+        calls.push(args);
+        return { data: outcome, error: outcome === "failed" };
+      }
+    })
+  }
+});
+const token = "ats_" + "f".repeat(64);
+function send(payload, headers = {}) {
+  return POST(new Request("https://example.invalid/api/shortcuts/expense", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + token,
+      "idempotency-key": "123456789123",
+      "content-type": "application/json",
+      ...headers
+    },
+    body: JSON.stringify(payload)
+  }));
+}
+
+async function run() {
+  for (const amount of [null, true, {}, [], -1, "0.00", "1.234", "2,000", "1e3", 10000000000, mobileText]) {
+    assert.equal((await send({ amount })).status, 400);
+  }
+  for (const field of ["balance", "message", "notes", "account_id", "category_id", "user_id"]) {
+    assert.equal((await send({ amount: "2000", [field]: "123" })).status, 400);
+  }
+  assert.equal((await send({ amount: 42 }, { authorization: "" })).status, 401);
+  assert.equal((await send({ amount: 42 }, { "idempotency-key": "" })).status, 400);
+  assert.equal((await send({ amount: 42 }, { "content-type": "text/plain" })).status, 415);
+  assert.equal(calls.length, 0);
+  assert.equal((await send({ amount: extract(mobile, mobileText) })).status, 200);
+  assert.deepEqual(calls[0], {
+    p_token_hash: createHash("sha256").update(token).digest("hex"),
+    p_import_id: createHash("sha256").update(token + ":123456789123").digest("hex"),
+    p_amount: "2000"
+  });
+  outcome = "duplicate";
+  assert.deepEqual(await (await send({ amount: 2000 })).json(), { result: "duplicate" });
+  assert.deepEqual(calls[0], calls[1]);
+  outcome = "unauthorized";
+  assert.equal((await send({ amount: 2000 })).status, 401);
+  outcome = "failed";
+  assert.equal((await send({ amount: 2000 })).status, 503);
+
+  const { mergeNewImports } = load("apps/web/lib/offline-data.ts", {
+    "@athonesayate/shared/supabase-data": {}, "./demo-data": {}
+  });
+  const edited = { id: "a", categoryId: "food" };
+  const incoming = { id: "b" };
+  assert.deepEqual(mergeNewImports([edited], [{ id: "a" }, incoming]), [incoming, edited]);
+  console.log("Shortcut checks passed.");
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

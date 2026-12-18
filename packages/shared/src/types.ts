@@ -46,6 +46,8 @@ export type Transaction = {
   type: TransactionType;
   amount: number;
   occurredOn: string;
+  /** Server receipt time for an iPhone import. No message data is stored. */
+  shortcutReceivedAt?: string;
   merchant?: string;
   notes?: string;
   isRecurring?: boolean;

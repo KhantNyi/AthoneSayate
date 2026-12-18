@@ -10,6 +10,7 @@ import { isMissing, validateAccount } from "@/lib/validation";
 import { useApp } from "../app-context";
 import { CategoryManager } from "../category-manager";
 import { DataExportButton } from "../data-export-button";
+import { ShortcutSettings } from "../shortcut-settings";
 import { FormAlert, INVALID_FIELD, Panel } from "../ui";
 
 function BillRemindersCard() {
@@ -138,6 +139,7 @@ export default function SettingsTab() {
           <DataExportButton />
         </div>
         <BillRemindersCard />
+        <ShortcutSettings />
 
         <div className="rounded-lg border border-ink/10 bg-white p-3">
           <h3 className="mb-3 font-semibold">Banking accounts</h3>

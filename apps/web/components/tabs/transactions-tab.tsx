@@ -50,6 +50,7 @@ function TransactionEditor({ transaction }: { transaction: Transaction }) {
       </select>
       <input value={draft.amount} onChange={(event) => updateTransactionDraft(transaction.id, { amount: event.target.value })} aria-invalid={isMissing(issues, "amount") || undefined} className={`h-10 rounded-lg border bg-white px-3 text-sm ${isMissing(issues, "amount") ? INVALID_FIELD : "border-ink/10"}`} inputMode="decimal" placeholder={t.amount} />
       <select value={draft.categoryId} onChange={(event) => updateTransactionDraft(transaction.id, { categoryId: event.target.value })} aria-invalid={isMissing(issues, "categoryId") || undefined} className={`h-10 rounded-lg border bg-white px-3 text-sm ${isMissing(issues, "categoryId") ? INVALID_FIELD : "border-ink/10"}`}>
+        {!draft.categoryId && <option value="" disabled>{t.uncategorized}</option>}
         {categories.some((category) => category.kind === draft.type) ? null : <option value="">No {draft.type} categories</option>}
         {categories.filter((category) => category.kind === draft.type).map((category) => (
           <option key={category.id} value={category.id}>{categoryLabel(category.name)}</option>
@@ -161,6 +162,7 @@ export default function TransactionsTab() {
             aria-label="Filter by category"
           >
             <option value="all">All categories</option>
+            <option value="uncategorized">{t.uncategorized}</option>
             {displayCategories.map((category) => (
               <option key={category.id} value={category.id}>{categoryLabel(category.name)}</option>
             ))}
@@ -232,7 +234,7 @@ export default function TransactionsTab() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold">{categoryLabel(category?.name)}{subcategory ? ` / ${subcategory.name}` : ""}</p>
+                  <p className="truncate font-semibold">{categoryLabel(category?.name) ?? t.uncategorized}{subcategory ? ` / ${subcategory.name}` : ""}</p>
                   <p className="mt-1 text-sm text-ink/55">{format(parseISO(tx.occurredOn), "MMM d")} - {account?.name}{tx.notes ? ` - ${tx.notes}` : ""}</p>
                 </div>
                 <strong className={`shrink-0 text-right ${tx.type === "income" ? "text-moss" : "text-coral"}`}>
@@ -247,7 +249,7 @@ export default function TransactionsTab() {
               <div className="mt-3 flex items-center justify-between gap-3">
                 <span className="inline-flex min-w-0 items-center gap-2 text-sm">
                   <CategoryIcon name={category?.name} icon={category?.icon} color={category?.color} />
-                  <span className="truncate">{subcategory?.name ?? categoryLabel(category?.name)}</span>
+                  <span className="truncate">{subcategory?.name ?? categoryLabel(category?.name) ?? (tx.shortcutReceivedAt ? "iOS Shortcuts" : t.uncategorized)}</span>
                 </span>
                 <span className="inline-flex shrink-0 items-center gap-1">
                   <button aria-label="Edit transaction" onClick={() => startEditingTransaction(tx)} className="inline-grid size-9 place-items-center rounded-lg text-ink/45 transition hover:bg-river/10 hover:text-river">
@@ -289,7 +291,7 @@ export default function TransactionsTab() {
                     <td className="border-b border-ink/5 py-3">
                       <span className="inline-flex items-center gap-2">
                         <CategoryIcon name={category?.name} icon={category?.icon} color={category?.color} />
-                        {categoryLabel(category?.name)}
+                        {categoryLabel(category?.name) ?? t.uncategorized}
                       </span>
                       {tx.notes ? <p className="mt-1 max-w-[240px] truncate text-xs text-ink/45">{tx.notes}</p> : null}
                     </td>

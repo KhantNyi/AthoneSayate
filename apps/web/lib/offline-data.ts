@@ -314,6 +314,23 @@ function newId() {
 
 // --- reads ----------------------------------------------------------------
 
+export function mergeNewImports(current: Transaction[], incoming: Transaction[]) {
+  const known = new Set(current.map(tx => tx.id));
+  const additions = incoming.filter(tx => !known.has(tx.id));
+  return additions.length ? [...additions, ...current] : current;
+}
+
+export async function loadNewImports() {
+  const owner = activeUserId;
+  if (!owner || demoMode || !navigator.onLine || readQueue().length) return [];
+  const incoming = await remote.fetchPendingShortcutExpenses();
+  if (activeUserId !== owner || demoMode || readQueue().length) return [];
+  if (incoming.length) {
+    mutateCache(data => { data.transactions = mergeNewImports(data.transactions, incoming); });
+  }
+  return incoming;
+}
+
 export async function loadExpenseData(): Promise<{ data: ExpenseData; fromCache: boolean }> {
   if (demoMode) {
     return { data: demoExpenseData(), fromCache: false };

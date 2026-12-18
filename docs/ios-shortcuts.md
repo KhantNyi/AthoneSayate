@@ -1,0 +1,60 @@
+# Import expenses from iPhone bank alerts
+
+Athonesayate accepts a single THB amount. Apple Shortcuts reads the message on your iPhone. The app records the expense against the account you select and dates it when it arrives, in Bangkok time. The dashboard shows the import time to help you remember the purchase.
+
+## Enable the integration
+
+For an existing project with migrations through 008, apply [009_shortcut_imports.sql](../supabase/009_shortcut_imports.sql) once in Supabase. Deploy the web app over HTTPS with `SUPABASE_SERVICE_ROLE_KEY` set on the server. Never put that key in Shortcuts.
+
+1. Sign in and open **Settings → iOS Shortcuts**. Choose the account that should receive expenses and create an import key. Keep setup open until you have pasted the Authorization value into your automation.
+2. Choose a message format. Use one automation for each format. The selector changes the instructions and pattern. It does not control which messages your iPhone processes.
+3. On your iPhone open **Shortcuts → Automation → + → Message**. Restrict it to the bank sender and the matching text below. If your sender cannot be selected, verify the sender locally before running any network action. Avoid enabling unattended imports without a sender check.
+
+| Format | Message Contains | Suggested behavior |
+| --- | --- | --- |
+| Be1st purchase | `You used Be1st` | Run Immediately |
+| Mobile banking | `Withdrawal/transfer/payment` | Run After Confirmation |
+
+The mobile alert covers purchases, transfers and withdrawals. Approve only purchases. If you enable automatic import for this format, remove any transfers or withdrawals from the dashboard to correct spending totals. Avoid enabling overlapping automations for the same debit.
+
+## Build the automation
+
+Use the copy buttons in Settings for the exact pattern, destination URL and private Authorization value.
+
+1. Add **Match Text**. Paste the pattern and select the incoming message's **Content** as input. After testing with the sample below, replace the `[0-9]{4}` matching the masked account suffix with the expected digits locally if multiple accounts get the same kind of alert. Keep those digits out of headers and the request body.
+2. **Count** the items in Matches. Add **If** the count is not 1 → **Stop This Shortcut** → **End If**.
+3. **Get Group from Matched Text** → group **1** of the original Matches variable. Do not select the Count result or the entire match.
+4. **Replace Text** → replace commas with nothing in group 1. Set a variable named **Amount** to the result. Test this step before adding a network action.
+5. **Random Number** → minimum `100000000000`, maximum `999999999999`. Use a new 12-digit number for each payment. If your locale inserts grouping separators, strip them with **Replace Text** using the regular expression `[^0-9]` and an empty replacement. Name the result **RequestKey**.
+6. **Get Contents of URL** → paste the HTTPS URL from Settings ending in `/api/shortcuts/expense`. Select **POST** and **JSON**. Configure only the following entries.
+
+| Location | Name | Value |
+| --- | --- | --- |
+| Header | `Authorization` | Paste the copied value, including the single `Bearer ` prefix |
+| Header | `Idempotency-Key` | RequestKey variable |
+| JSON body, Text | `amount` | Amount variable |
+
+Never select Shortcut Input or the full match as a request value. Never share the configured shortcut or screenshots of its headers. Anyone with the key can add expenses to the linked account. Revoke it in Settings if you lose it or change phones. Revocation leaves existing expenses intact.
+
+## Test privately
+
+Before connecting the network step, use a **Text** action with a fictional message in place of the incoming message and **Show Result** for Amount. Verify these outputs.
+
+| Example | Expected result |
+| --- | --- |
+| `12/01 08:45 You used Be1st No. x'0000 at TEST SHOP Amt 248.00 bt` | `248.00` |
+| `Withdrawal/transfer/payment from your account x0000 of Bt 2,000 via MOBILE; the available balance is Bt 98765.43` | `2000` |
+| `The available balance is Bt 98765.43` | Stop |
+| `OTP 111111` | Stop |
+
+Run once with the network step enabled while the phone is unlocked and approve any iOS permission prompts. Check the result and remove the test expense. Switch the input back to message Content and remove any test displays before activating the automation.
+
+## Review and recovery
+
+- **Home** shows one uncategorized import at a time. Tap a frequent expense category or open **All categories**. Skip rotates through pending payments. Use **Activity → Uncategorized** to see them together. Edit a transaction in Activity to add a note, choose a subcategory or correct the date.
+- Each import counts toward total spending immediately. Assigning a category updates that same transaction and the relevant category budget.
+- The server returns `saved` or `duplicate` for a successful request. Retrying with the same key prevents another insert while that expense exists. Rerunning the entire automation creates a fresh key. Separate alerts for the same purchase can create duplicates.
+- Shortcuts needs network access. The PWA's offline queue covers edits within the app. It cannot retry an external automation. Check Activity before resending a failed payment, especially around midnight.
+- The app accepts only a positive amount with at most two decimal places. It cannot tell whether a valid number came from the right part of the text. Stop using the automation and retest locally if the bank changes its format.
+
+Run `node scripts/shortcut-smoke.cjs` from the repo root to test the sample patterns and import contract without real account data.

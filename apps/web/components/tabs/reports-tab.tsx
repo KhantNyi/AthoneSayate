@@ -108,6 +108,7 @@ function ReportMonthTick({ x, y, payload, selectedMonthKey, onSelect }: {
 
 export default function ReportsTab() {
   const {
+    t,
     ui,
     chart,
     accounts,
@@ -584,7 +585,7 @@ export default function ReportsTab() {
               <article key={tx.id} className="grid gap-2 px-3 py-3 text-sm">
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-ink">{categoryLabel(category?.name)}{subcategory ? ` / ${subcategory.name}` : ""}</p>
+                    <p className="truncate font-semibold text-ink">{categoryLabel(category?.name) ?? t.uncategorized}{subcategory ? ` / ${subcategory.name}` : ""}</p>
                     <p className="text-xs text-ink/45">{format(parseISO(tx.occurredOn), "MMM d")} - {account?.name ?? "-"}</p>
                   </div>
                   <strong className="shrink-0 text-right text-coral">-{preciseCurrency.format(tx.amount)}</strong>
@@ -617,7 +618,7 @@ export default function ReportsTab() {
                     <td className="px-3 py-2">
                       <span className="inline-flex min-w-0 items-center gap-2">
                         <CategoryIcon name={category?.name} icon={category?.icon} color={category?.color} />
-                        <span className="truncate">{categoryLabel(category?.name)}{subcategory ? ` / ${subcategory.name}` : ""}</span>
+                        <span className="truncate">{categoryLabel(category?.name) ?? t.uncategorized}{subcategory ? ` / ${subcategory.name}` : ""}</span>
                       </span>
                     </td>
                     <td className="px-3 py-2 text-ink/65">{account?.name ?? "-"}</td>

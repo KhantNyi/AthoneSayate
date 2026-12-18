@@ -14,6 +14,8 @@ import {
   createSubcategory,
   createTransaction,
   loadExpenseData,
+  loadNewImports,
+  mergeNewImports,
   DEMO_WRITE_BLOCKED,
   isDemoMode,
   removeMonthlyBudget,
@@ -340,6 +342,28 @@ export function useAppState() {
   useEffect(() => {
     void loadData({ initial: true });
   }, [loadData]);
+
+  // A Shortcut can run while iOS suspends the PWA. Merge additions on
+  // resume without replacing in-progress edits or other form drafts.
+  useEffect(() => {
+    let disposed = false;
+    const resume = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const incoming = await loadNewImports();
+        if (!disposed && incoming.length) setTransactions(current => mergeNewImports(current, incoming));
+      } catch {
+        // Best effort. A normal load also includes these expenses.
+      }
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+    };
+  }, []);
 
   // Offline sync: track connectivity/queue state and refetch after a queued
   // batch of offline changes replays against the server.
@@ -797,7 +821,7 @@ export function useAppState() {
       const matchesQuery = haystack.includes(query.toLowerCase());
       const matchesDate = selectedTransactionDate ? tx.occurredOn === selectedTransactionDate : true;
       const matchesType = txFilterType === "all" || tx.type === txFilterType;
-      const matchesCategory = txFilterCategoryId === "all" || tx.categoryId === txFilterCategoryId;
+      const matchesCategory = txFilterCategoryId === "all" || (tx.categoryId ?? "uncategorized") === txFilterCategoryId;
       const matchesAccount = txFilterAccountId === "all" || tx.accountId === txFilterAccountId;
       return matchesQuery && matchesDate && matchesType && matchesCategory && matchesAccount;
     })
@@ -1050,7 +1074,9 @@ export function useAppState() {
       }
 
       if (patch.categoryId !== undefined && patch.categoryId !== currentDraft.categoryId) {
-        nextDraft.subcategoryId = subcategories.find((subcategory) => subcategory.categoryId === patch.categoryId)?.id ?? "";
+        nextDraft.subcategoryId = transaction?.shortcutReceivedAt
+          ? ""
+          : subcategories.find((subcategory) => subcategory.categoryId === patch.categoryId)?.id ?? "";
       }
 
       return { ...current, [transactionId]: nextDraft };
@@ -1059,7 +1085,15 @@ export function useAppState() {
 
   async function handleUpdateTransaction(transaction: Transaction, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const draft = transactionDrafts[transaction.id] ?? transactionToDraft(transaction);
+    await saveTransactionEdit(transaction, transactionDrafts[transaction.id] ?? transactionToDraft(transaction));
+  }
+
+  async function categorizeImport(transaction: Transaction, categoryId: string) {
+    if (!transaction.shortcutReceivedAt || transaction.categoryId || savingTransactionId) return;
+    await saveTransactionEdit(transaction, { ...transactionToDraft(transaction), categoryId });
+  }
+
+  async function saveTransactionEdit(transaction: Transaction, draft: TransactionDraft) {
     const parsedAmount = Number(draft.amount);
     const draftCategory = categories.find((category) => category.id === draft.categoryId);
     const draftSubcategory = subcategories.find((subcategory) => subcategory.id === draft.subcategoryId);
@@ -1088,7 +1122,7 @@ export function useAppState() {
         type: draft.type,
         amount: parsedAmount,
         occurredOn: draft.occurredOn,
-        merchant: draftSubcategory?.name ?? draftCategory?.name ?? transaction.merchant ?? "",
+        merchant: transaction.shortcutReceivedAt ? "" : draftSubcategory?.name ?? draftCategory?.name ?? transaction.merchant ?? "",
         notes: draft.notes.trim()
       });
 
@@ -1856,6 +1890,7 @@ export function useAppState() {
     transactionDrafts,
     updateTransactionDraft,
     handleUpdateTransaction,
+    categorizeImport,
     savingTransactionId,
     deleteTransaction,
     visibleMonth,

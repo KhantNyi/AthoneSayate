@@ -8,6 +8,7 @@ import { compactCurrency } from "@/lib/helpers";
 import { useApp } from "../app-context";
 import { CategoryIcon } from "../category-icon";
 import { CompanionCard } from "../companion";
+import { ShortcutInbox } from "../shortcut-inbox";
 import { MonthCalendar } from "../month-calendar";
 import { ActivityStat, DashboardPanel, MetricCard } from "../ui";
 
@@ -80,6 +81,7 @@ export default function DashboardTab() {
 
   return (
     <div className="pop-stagger grid gap-4">
+      <ShortcutInbox />
       <CompanionCard />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <MetricCard icon={ArrowDownCircle} label={t.monthIncome} value={monthTotals.income} sub={`${comparison.incomeDelta.toFixed(1)}% ${t.vsLastMonth}`} tone="moss" colorValue />
@@ -219,7 +221,7 @@ export default function DashboardTab() {
                       <li key={categoryId} className="flex items-center justify-between gap-3">
                         <span className="inline-flex min-w-0 items-center gap-2">
                           <CategoryIcon name={category?.name} icon={category?.icon} color={category?.color} />
-                          <span className="break-words">{categoryLabel(category?.name) ?? "Uncategorized"}</span>
+                          <span className="break-words">{categoryLabel(category?.name) ?? t.uncategorized}</span>
                         </span>
                         <strong className="tnum shrink-0 text-coral">{preciseCurrency.format(amount)}</strong>
                       </li>

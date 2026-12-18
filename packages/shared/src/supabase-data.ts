@@ -183,6 +183,7 @@ function mapTransaction(data: Record<string, unknown> & { id: string }): Transac
     type: data.type as TransactionType,
     amount: Number(data.amount),
     occurredOn: data.occurred_on as string,
+    shortcutReceivedAt: data.shortcut_import_id ? data.created_at as string : undefined,
     merchant: data.merchant as string | undefined,
     notes: data.notes as string | undefined,
     isRecurring: data.is_recurring as boolean | undefined,
@@ -204,6 +205,18 @@ function mapRecurringRule(data: RecurringRuleRow): RecurringRule {
     nextDueOn: data.next_due_on,
     autoCreate: data.auto_create
   };
+}
+
+export async function fetchPendingShortcutExpenses(): Promise<Transaction[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return [];
+  const userId = await requireUserId();
+  const { data, error } = await fetchAllRows((from, to) => supabase.from("transactions")
+    .select("*").eq("user_id", userId).eq("type", "expense")
+    .not("shortcut_import_id", "is", null).is("category_id", null)
+    .order("created_at", { ascending: false }).order("id").range(from, to));
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(mapTransaction);
 }
 
 export async function fetchExpenseData(): Promise<ExpenseData> {

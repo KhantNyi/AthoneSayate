@@ -8,6 +8,8 @@ Bilingual in English and Myanmar.
 
 ## What it does
 
+**[iOS Shortcuts](docs/ios-shortcuts.md)** — extract a purchase amount on your iPhone and file the expense from the dashboard. The SMS, merchant, card digits and available balance stay on the phone.
+
 **Quick Add** — the fastest path from "I just spent something" to it being recorded. Category and subcategory chips are ranked by how often you actually pick them over the last 90 days, so the two taps you need are usually the first two offered.
 
 **Dashboard** — monthly totals, spending pace, a safe-to-spend-per-day figure, category mix, and an activity calendar.
@@ -46,7 +48,7 @@ The browser talks to Supabase directly — there is no CRUD API layer. Row-level
 
 ```
 apps/
-  web/       Expense tracker PWA and the push-dispatch route
+  web/       Expense tracker PWA, push dispatch and iOS Shortcut import
   landing/   Marketing site (deploys independently)
 packages/
   shared/    Domain types, metrics, recurrence logic, Supabase access
