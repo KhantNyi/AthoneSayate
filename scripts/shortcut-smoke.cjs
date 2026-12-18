@@ -76,7 +76,6 @@ function send(payload, headers = {}) {
     method: "POST",
     headers: {
       authorization: "Bearer " + token,
-      "idempotency-key": "123456789123",
       "content-type": "application/json",
       ...headers
     },
@@ -92,17 +91,42 @@ async function run() {
     assert.equal((await send({ amount: "2000", [field]: "123" })).status, 400);
   }
   assert.equal((await send({ amount: 42 }, { authorization: "" })).status, 401);
-  assert.equal((await send({ amount: 42 }, { "idempotency-key": "" })).status, 400);
+  assert.equal((await send({ amount: 42 }, { "idempotency-key": "invalid" })).status, 400);
   assert.equal((await send({ amount: 42 }, { "content-type": "text/plain" })).status, 415);
   assert.equal(calls.length, 0);
-  assert.equal((await send({ amount: extract(mobile, mobileText) })).status, 200);
+  const originalNow = Date.now;
+  try {
+    let now = 100_000;
+    Date.now = () => now;
+    const first = await send({ amount: extract(mobile, mobileText) });
+    assert.deepEqual(await first.json(), { result: "saved" });
+    const initialId = calls[0].p_import_id;
+    assert.match(initialId, /^[a-f0-9]{64}$/);
+    assert.equal(calls[0].p_amount, "2000");
+    now += 9_999;
+    await send({ amount: "2000.00" }, { "idempotency-key": "" });
+    assert.equal(calls.at(-1).p_import_id, initialId);
+    await send({ amount: 2000.01 });
+    assert.notEqual(calls.at(-1).p_import_id, initialId);
+    await send({ amount: 2000 }, { authorization: "Bearer ats_" + "e".repeat(64) });
+    assert.notEqual(calls.at(-1).p_import_id, initialId);
+    now += 1;
+    await send({ amount: 2000 });
+    assert.notEqual(calls.at(-1).p_import_id, initialId);
+  } finally {
+    Date.now = originalNow;
+  }
+  assert.equal((await send({ amount: 42 }, { "idempotency-key": "1234567890" })).status, 200);
+  calls.length = 0;
+  const legacy = { "idempotency-key": "123456789123" };
+  assert.equal((await send({ amount: "2000" }, legacy)).status, 200);
   assert.deepEqual(calls[0], {
     p_token_hash: createHash("sha256").update(token).digest("hex"),
     p_import_id: createHash("sha256").update(token + ":123456789123").digest("hex"),
     p_amount: "2000"
   });
   outcome = "duplicate";
-  assert.deepEqual(await (await send({ amount: 2000 })).json(), { result: "duplicate" });
+  assert.deepEqual(await (await send({ amount: 2000 }, legacy)).json(), { result: "duplicate" });
   assert.deepEqual(calls[0], calls[1]);
   outcome = "unauthorized";
   assert.equal((await send({ amount: 2000 })).status, 401);

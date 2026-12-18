@@ -117,14 +117,14 @@ function Setup({ accountId }: { accountId: string }) {
           <CopyValue key={String(mobile)} label="test message" value={mobile ? mobileExample : cardExample} />
           Switch back to message Content and remove Show Result. For multiple accounts, replace <code>{"[0-9]{4}"}</code> after x in Shortcuts with the expected four digits for this account.
         </li>
-        <li>Generate a <strong>Random Number</strong> between 100000000000 and 999999999999 for the request key. Use 12 digits without separators.</li>
-        <li>Use <strong>Get Contents of URL</strong> with method POST.
+        <li>Right after setting Amount, add <strong>Get Contents of URL</strong> with method POST.
           <CopyValue label="URL" value={location.origin + "/api/shortcuts/expense"} />
-          Add headers <strong>Authorization</strong> (the copied Bearer value) and <strong>Idempotency-Key</strong> (Random Number). Set Request Body to JSON. Add just one Text field named <strong>amount</strong> with the Amount variable.
+          Add one header, <strong>Authorization</strong>, and paste the copied Bearer value. Set Request Body to JSON. Add one Text field named <strong>amount</strong> and select the Amount variable.
         </li>
         <li>Choose <strong>{mobile ? "Run After Confirmation" : "Run Immediately"}</strong> once the sender filter and amount are correct.</li>
       </ol>
       <p className="text-xs text-ink/65">Never send the message or the full match. Imports use Bangkok time and appear on the dashboard when you reopen the app.</p>
+      <p className="text-xs text-ink/65">Equal amounts from the same import key count once per 10-second interval. Check Activity before retrying a payment or if you made two identical purchases close together.</p>
     </div>
   );
 }

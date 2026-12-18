@@ -25,14 +25,14 @@ Use the copy buttons in Settings for the exact pattern, destination URL and priv
 2. **Count** the items in Matches. Add **If** the count is not 1 → **Stop This Shortcut** → **End If**.
 3. **Get Group from Matched Text** → group **1** of the original Matches variable. Do not select the Count result or the entire match.
 4. **Replace Text** → replace commas with nothing in group 1. Set a variable named **Amount** to the result. Test this step before adding a network action.
-5. **Random Number** → minimum `100000000000`, maximum `999999999999`. Use a new 12-digit number for each payment. If your locale inserts grouping separators, strip them with **Replace Text** using the regular expression `[^0-9]` and an empty replacement. Name the result **RequestKey**.
-6. **Get Contents of URL** → paste the HTTPS URL from Settings ending in `/api/shortcuts/expense`. Select **POST** and **JSON**. Configure only the following entries.
+5. Right after setting Amount, add **Get Contents of URL**. Paste the HTTPS URL from Settings ending in `/api/shortcuts/expense`. Select **POST** and **JSON**. Configure only the following entries.
 
 | Location | Name | Value |
 | --- | --- | --- |
 | Header | `Authorization` | Paste the copied value, including the single `Bearer ` prefix |
-| Header | `Idempotency-Key` | RequestKey variable |
 | JSON body, Text | `amount` | Amount variable |
+
+Already using the previous setup? You can keep a working Shortcut or delete the `Idempotency-Key` header and the actions that build RequestKey. Keep the comma removal for Amount and the stop inside the match-count check. Remove any temporary debugging stops after Amount.
 
 Never select Shortcut Input or the full match as a request value. Never share the configured shortcut or screenshots of its headers. Anyone with the key can add expenses to the linked account. Revoke it in Settings if you lose it or change phones. Revocation leaves existing expenses intact.
 
@@ -53,7 +53,7 @@ Run once with the network step enabled while the phone is unlocked and approve a
 
 - **Home** shows one uncategorized import at a time. Tap a frequent expense category or open **All categories**. Skip rotates through pending payments. Use **Activity → Uncategorized** to see them together. Edit a transaction in Activity to add a note, choose a subcategory or correct the date.
 - Each import counts toward total spending immediately. Assigning a category updates that same transaction and the relevant category budget.
-- The server returns `saved` or `duplicate` for a successful request. Retrying with the same key prevents another insert while that expense exists. Rerunning the entire automation creates a fresh key. Separate alerts for the same purchase can create duplicates.
+- The server returns `saved` or `duplicate`. By default, equal amounts with the same import credential in one fixed 10-second interval share an import ID. Two distinct purchases can be grouped together in that interval. A retry across an interval boundary can create another expense. Check Activity before retrying and add any missing purchase manually. Older Shortcuts that send a request key still use that key for duplicate detection.
 - Shortcuts needs network access. The PWA's offline queue covers edits within the app. It cannot retry an external automation. Check Activity before resending a failed payment, especially around midnight.
 - If the server returns 503, keep your phone key. For `import server not configured`, check the production Supabase URL and server-only service key. For `import server access denied`, check that the service key belongs to the same project and has server privileges. Redeploy after changing the settings. For `import database unavailable`, check database availability and migration 009.
 - The app accepts only a positive amount with at most two decimal places. It cannot tell whether a valid number came from the right part of the text. Stop using the automation and retest locally if the bank changes its format.
