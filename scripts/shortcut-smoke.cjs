@@ -57,11 +57,15 @@ const { POST } = load("apps/web/app/api/shortcuts/expense/route.ts", {
   "node:crypto": require("node:crypto"),
   "@/lib/shortcut": shortcut,
   "@athonesayate/shared/supabase": {
-    createSupabaseServiceClient: () => ({
+    createSupabaseServiceClient: () => outcome === "unconfigured" ? null : ({
       rpc: async (name, args) => {
         assert.equal(name, "import_shortcut_expense");
         calls.push(args);
-        return { data: outcome, error: outcome === "failed" };
+        return {
+          data: outcome,
+          error: outcome === "failed" || outcome === "denied" ? { message: "private details" } : null,
+          status: outcome === "denied" ? 403 : outcome === "failed" ? 500 : 200
+        };
       }
     })
   }
@@ -102,8 +106,16 @@ async function run() {
   assert.deepEqual(calls[0], calls[1]);
   outcome = "unauthorized";
   assert.equal((await send({ amount: 2000 })).status, 401);
-  outcome = "failed";
-  assert.equal((await send({ amount: 2000 })).status, 503);
+  for (const [state, result] of [
+    ["unconfigured", "import server not configured"],
+    ["denied", "import server access denied"],
+    ["failed", "import database unavailable"]
+  ]) {
+    outcome = state;
+    const response = await send({ amount: 2000 });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { result });
+  }
 
   const { mergeNewImports } = load("apps/web/lib/offline-data.ts", {
     "@athonesayate/shared/supabase-data": {}, "./demo-data": {}

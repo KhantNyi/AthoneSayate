@@ -55,6 +55,7 @@ Run once with the network step enabled while the phone is unlocked and approve a
 - Each import counts toward total spending immediately. Assigning a category updates that same transaction and the relevant category budget.
 - The server returns `saved` or `duplicate` for a successful request. Retrying with the same key prevents another insert while that expense exists. Rerunning the entire automation creates a fresh key. Separate alerts for the same purchase can create duplicates.
 - Shortcuts needs network access. The PWA's offline queue covers edits within the app. It cannot retry an external automation. Check Activity before resending a failed payment, especially around midnight.
+- If the server returns 503, keep your phone key. For `import server not configured`, check the production Supabase URL and server-only service key. For `import server access denied`, check that the service key belongs to the same project and has server privileges. Redeploy after changing the settings. For `import database unavailable`, check database availability and migration 009.
 - The app accepts only a positive amount with at most two decimal places. It cannot tell whether a valid number came from the right part of the text. Stop using the automation and retest locally if the bank changes its format.
 
 Run `node scripts/shortcut-smoke.cjs` from the repo root to test the sample patterns and import contract without real account data.

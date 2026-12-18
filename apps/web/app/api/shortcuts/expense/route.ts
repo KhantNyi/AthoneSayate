@@ -33,13 +33,18 @@ export async function POST(request: Request) {
   if (!amount) return reply("invalid amount", 400);
 
   const db = createSupabaseServiceClient();
-  if (!db) return reply("unavailable", 503);
-  const { data, error } = await db.rpc("import_shortcut_expense", {
+  if (!db) return reply("import server not configured", 503);
+  const { data, error, status } = await db.rpc("import_shortcut_expense", {
     p_token_hash: hash(token),
     p_import_id: hash(token + ":" + key),
     p_amount: amount
   });
-  if (error) return reply("unavailable", 503);
+  // Keep upstream details private. Distinguish a deployment issue from an
+  // invalid phone key, so users don't revoke a working key during an outage.
+  if (error) {
+    if (status === 401 || status === 403) return reply("import server access denied", 503);
+    return reply("import database unavailable", 503);
+  }
   if (data === "saved" || data === "duplicate") return reply(data);
   if (data === "unauthorized") return reply(data, 401);
   return reply("invalid request", 400);
