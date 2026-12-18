@@ -20,6 +20,7 @@ import {
   isDemoMode,
   removeMonthlyBudget,
   removeTransaction,
+  setImportCategory,
   setQueueDrainedCallback,
   subscribeSyncState,
   updateAccount,
@@ -1088,9 +1089,23 @@ export function useAppState() {
     await saveTransactionEdit(transaction, transactionDrafts[transaction.id] ?? transactionToDraft(transaction));
   }
 
-  async function categorizeImport(transaction: Transaction, categoryId: string) {
-    if (!transaction.shortcutReceivedAt || transaction.categoryId || savingTransactionId) return;
-    await saveTransactionEdit(transaction, { ...transactionToDraft(transaction), categoryId });
+  async function categorizeImport(transaction: Transaction, categoryId: string | null) {
+    if (!transaction.shortcutReceivedAt || transaction.type !== "expense" || savingTransactionId) return false;
+    if (categoryId === null && !transaction.categoryId) return false;
+    if (categoryId !== null && transaction.categoryId) return false;
+    try {
+      setSavingTransactionId(transaction.id);
+      clearActionAlert();
+      const updated = await setImportCategory(transaction, categoryId);
+      setTransactions(current => current.map(tx => tx.id === updated.id ? updated : tx));
+      setTransactionDrafts(current => ({ ...current, [updated.id]: transactionToDraft(updated) }));
+      return true;
+    } catch (error) {
+      reportError(error, "Unable to update expense category.");
+      return false;
+    } finally {
+      setSavingTransactionId("");
+    }
   }
 
   async function saveTransactionEdit(transaction: Transaction, draft: TransactionDraft) {

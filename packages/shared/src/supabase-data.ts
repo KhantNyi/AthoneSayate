@@ -364,6 +364,21 @@ export async function createTransaction(input: NewTransactionInput): Promise<Tra
   return mapTransaction(data);
 }
 
+// Quick pick and Undo only change the category. Guard against overwriting a
+// different selection or a more detailed edit made on another device.
+export async function setImportCategory(id: string, previous: string | null, categoryId: string | null): Promise<Transaction> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error("Missing Supabase environment variables.");
+
+  const query = supabase.from("transactions").update({ category_id: categoryId })
+    .eq("id", id).eq("type", "expense").not("shortcut_import_id", "is", null).is("subcategory_id", null);
+  const expected = previous === null ? query.is("category_id", null) : query.eq("category_id", previous);
+  const { data, error } = await expected.select("*").maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("This expense has changed. Refresh to see the latest version.");
+  return mapTransaction(data);
+}
+
 export async function updateTransaction(id: string, input: UpdateTransactionInput): Promise<Transaction> {
   const supabase = getSupabaseClient();
 

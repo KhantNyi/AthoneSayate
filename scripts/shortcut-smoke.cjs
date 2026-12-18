@@ -147,6 +147,43 @@ async function run() {
   const edited = { id: "a", categoryId: "food" };
   const incoming = { id: "b" };
   assert.deepEqual(mergeNewImports([edited], [{ id: "a" }, incoming]), [incoming, edited]);
+
+  // Quick pick only writes the category, including an explicit null for Undo.
+  const row = {
+    id: "b", amount: 248, type: "expense", shortcut_import_id: "sample",
+    created_at: "2026-12-18T08:17:00Z", category_id: null, subcategory_id: null
+  };
+  const remote = load("packages/shared/src/supabase-data.ts", {
+    "./pagination": {},
+    "./supabase": { getSupabaseClient: () => ({
+      from(table) {
+        assert.equal(table, "transactions");
+        let matches = true;
+        let patch;
+        return {
+          update(values) { assert.deepEqual(Object.keys(values), ["category_id"]); patch = values; return this; },
+          eq(key, value) { matches &&= row[key] === value; return this; },
+          is(key, value) { return this.eq(key, value); },
+          not(key, op, value) { assert.equal(op, "is"); matches &&= row[key] !== value; return this; },
+          select() { return this; },
+          maybeSingle() { return { data: matches ? Object.assign(row, patch) : null }; }
+        };
+      }
+    }) }
+  });
+  const review = load("apps/web/lib/offline-data.ts", {
+    "@athonesayate/shared/supabase-data": remote, "./demo-data": {}
+  });
+  const picked = await review.setImportCategory(incoming, "food");
+  assert.equal(picked.categoryId, "food");
+  const undone = await review.setImportCategory(picked, null);
+  assert.equal(row.category_id, null);
+  assert.equal(undone.categoryId, undefined);
+  assert.equal(undone.shortcutReceivedAt, row.created_at);
+  assert.equal(undone.amount, 248);
+  row.category_id = "transport";
+  await assert.rejects(review.setImportCategory(picked, null), /expense has changed/);
+  assert.equal(row.category_id, "transport");
   console.log("Shortcut checks passed.");
 }
 

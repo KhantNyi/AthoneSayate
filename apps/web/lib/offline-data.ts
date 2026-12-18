@@ -243,6 +243,7 @@ function enqueue(fn: QueuedMutation["fn"], args: unknown[]) {
 }
 
 const replayHandlers = {
+  setImportCategory: (args: unknown[]) => remote.setImportCategory(args[0] as string, args[1] as string | null, args[2] as string | null),
   createTransaction: (args: unknown[]) => remote.createTransaction(args[0] as NewTransactionInput),
   updateTransaction: (args: unknown[]) => remote.updateTransaction(args[0] as string, args[1] as UpdateTransactionInput),
   removeTransaction: (args: unknown[]) => remote.removeTransaction(args[0] as string),
@@ -407,6 +408,17 @@ export async function createTransaction(input: NewTransactionInput): Promise<Tra
     }),
     (data, result) => {
       data.transactions = [result, ...data.transactions.filter((tx) => tx.id !== result.id)];
+    }
+  );
+}
+
+export async function setImportCategory(transaction: Transaction, categoryId: string | null): Promise<Transaction> {
+  return runMutation(
+    "setImportCategory",
+    [transaction.id, transaction.categoryId ?? null, categoryId],
+    () => ({ ...transaction, categoryId: categoryId ?? undefined }),
+    (data, result) => {
+      data.transactions = data.transactions.map(tx => tx.id === result.id ? result : tx);
     }
   );
 }

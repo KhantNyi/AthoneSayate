@@ -122,6 +122,22 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+.import-summary {
+  container-type: inline-size;
+  background: radial-gradient(ellipse at 83% 82%, rgb(var(--amber) / .13), transparent 62%);
+}
+
+.import-amount {
+  font-size: 2rem;
+  font-size: clamp(1.125rem, min(13cqi, 110cqi / var(--amount-length)), 2.5rem);
+  overflow-wrap: anywhere;
+}
+
+.import-symbol {
+  color: color-mix(in srgb, var(--category-color) 72%, rgb(var(--ink)));
+  background: color-mix(in srgb, var(--category-color) 13%, transparent);
+}
+
 @layer base {
   button,
   input,
