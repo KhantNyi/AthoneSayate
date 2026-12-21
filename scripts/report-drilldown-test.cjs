@@ -11,7 +11,7 @@ loaded.paths = Module._nodeModulePaths(path.dirname(filename));
 loaded._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
 }).outputText, filename);
-const { createReportExpenseMatcher, applyReportDrilldown, NO_SUBCATEGORY } = loaded.exports;
+const { cumulativeSpending, createReportExpenseMatcher, applyReportDrilldown, NO_SUBCATEGORY } = loaded.exports;
 
 const context = {
   categories: [{ id: 'food', name: 'Food' }, { id: 'travel', name: 'Travel' }],
@@ -56,4 +56,13 @@ const matching = select({ subcategoryId: 'meal', accountId: 'cash', query: 'Lunc
 assert.equal(matching.filter(tx => tx.occurredOn.startsWith('2025-12')).reduce((sum, tx) => sum + tx.amount, 0), 10.25);
 assert.equal(matching.filter(tx => tx.occurredOn.startsWith('2026-01')).reduce((sum, tx) => sum + tx.amount, 0), 20.5);
 assert.equal(matching.filter(tx => tx.occurredOn.startsWith('2026-02')).length, 0);
-console.log('PASS: Report expense filters, combined search/account/recurring selections, missing subcategories, compatible drill-down filters, and year-boundary amounts.');
+
+const leapMonth = cumulativeSpending([
+  { occurredOn: '2024-02-29', amount: 2.5 },
+  { occurredOn: '2024-02-01', amount: 3 },
+  { occurredOn: '2024-02-01', amount: 1.25 }
+], 29);
+assert.equal(leapMonth.length, 29);
+assert.deepEqual(leapMonth.slice(-2), [4.25, 6.75]);
+assert.deepEqual(cumulativeSpending([], 31), Array(31).fill(0));
+console.log('PASS: Report filters, drill-downs, year boundaries, and cumulative spending for leap and empty months.');

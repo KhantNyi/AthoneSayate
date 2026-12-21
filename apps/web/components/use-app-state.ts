@@ -1,6 +1,6 @@
 "use client";
 
-import { eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, parseISO, startOfMonth, startOfWeek, subMonths } from "date-fns";
+import { eachDayOfInterval, endOfMonth, endOfWeek, format, parseISO, startOfMonth, startOfWeek, subMonths } from "date-fns";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   archiveAccount,
@@ -189,7 +189,10 @@ export function useAppState() {
   const [monthlyReportMonth, setMonthlyReportMonth] = useState(startOfMonth(new Date()));
   const [monthlyReportTrendEndMonth, setMonthlyReportTrendEndMonth] = useState(startOfMonth(new Date()));
   const [monthlyReportMode, setMonthlyReportMode] = useState<"overview" | "compare">("overview");
-  const [monthlyCompareMonth, setMonthlyCompareMonth] = useState(startOfMonth(subMonths(new Date(), 1)));
+  // Follow the overview month until the user chooses a comparison pair.
+  const [comparisonMonth, setMonthlyCompareMonth] = useState<Date | null>(null);
+  const monthlyCompareMonth = useMemo(() => comparisonMonth ?? subMonths(monthlyReportMonth, 1), [comparisonMonth, monthlyReportMonth]);
+  const [reportSearchOpen, setReportSearchOpen] = useState(false);
   const [monthlyReportCategoryId, setMonthlyReportCategoryId] = useState("all");
   const [monthlyReportSubcategoryId, setMonthlyReportSubcategoryId] = useState("all");
   const [monthlyReportAccountId, setMonthlyReportAccountId] = useState("all");
@@ -603,7 +606,7 @@ export function useAppState() {
           };
         })
         .filter((row) => row.currentSpent > 0 || row.compareSpent > 0)
-        .sort((a, b) => Math.max(b.currentSpent, b.compareSpent) - Math.max(a.currentSpent, a.compareSpent));
+        .sort((a, b) => Math.abs(b.deltaAmount) - Math.abs(a.deltaAmount));
     }
 
     const selectedCategoryForReport = monthlyReportCategories.find((category) => category.id === monthlyReportCategoryId);
@@ -662,12 +665,11 @@ export function useAppState() {
 
     return rows
       .filter((row) => row.currentSpent > 0 || row.compareSpent > 0)
-      .sort((a, b) => Math.max(b.currentSpent, b.compareSpent) - Math.max(a.currentSpent, a.compareSpent));
+      .sort((a, b) => Math.abs(b.deltaAmount) - Math.abs(a.deltaAmount));
   }, [monthlyCompareFilteredTx, monthlyReportCategories, monthlyReportCategoryId, monthlyReportFilteredTx, monthlyReportSubcategoryId, subcategories]);
-  const monthlyComparisonCurrentTotal = monthlyReportTotal;
   const monthlyComparisonCompareTotal = useMemo(() => monthlyCompareFilteredTx.reduce((sum, tx) => sum + tx.amount, 0), [monthlyCompareFilteredTx]);
-  const monthlyComparisonDelta = monthlyComparisonCurrentTotal - monthlyComparisonCompareTotal;
-  const monthlyComparisonDeltaPercent = percentDelta(monthlyComparisonCurrentTotal, monthlyComparisonCompareTotal);
+  const monthlyComparisonDelta = monthlyReportTotal - monthlyComparisonCompareTotal;
+  const monthlyComparisonDeltaPercent = percentDelta(monthlyReportTotal, monthlyComparisonCompareTotal);
   const monthlyComparisonMaxSpend = Math.max(...monthlyReportComparisonRows.map((row) => Math.max(row.currentSpent, row.compareSpent)), 1);
   // Recurring rules with stale due dates caught up to the present, so a bill
   // that slipped into a past month still shows (and pays) as this month's.
@@ -750,7 +752,6 @@ export function useAppState() {
     { key: "query" as const, label: monthlyReportQuery.trim() ? `"${monthlyReportQuery.trim()}"` : "" },
     { key: "date" as const, label: monthlyReportSelectedDate ? format(parseISO(monthlyReportSelectedDate), "MMM d, yyyy") : "" }
   ].filter((chip) => chip.label);
-  const monthlyReportFilterCount = monthlyReportFilterChips.length;
   const selectedCategory = displayCategories.find((category) => category.id === categoryId);
   const selectedSubcategory = subcategories.find((subcategory) => subcategory.id === subcategoryId);
 
@@ -836,7 +837,6 @@ export function useAppState() {
   }
 
   function changeMonthlyReportMonth(month: Date) {
-    const previousDefault = subMonths(monthlyReportMonth, 1);
     const normalized = startOfMonth(month);
     setMonthlyReportMonth(normalized);
     setMonthlyReportSelectedDate("");
@@ -844,7 +844,7 @@ export function useAppState() {
     setMonthlyReportTrendEndMonth((current) => (
       normalized >= startOfMonth(subMonths(current, 5)) && normalized <= current ? current : normalized
     ));
-    setMonthlyCompareMonth((current) => (isSameMonth(current, previousDefault) ? subMonths(normalized, 1) : current));
+    if (monthlyReportMode === "compare") setMonthlyCompareMonth(monthlyCompareMonth);
   }
 
   function drillDownMonthlyReport(target: ReportDrilldownTarget) {
@@ -924,7 +924,7 @@ export function useAppState() {
   function openMonthlyCategoryReport(categoryId: string, month: Date) {
     changeMonthlyReportMonth(month);
     // Ready if the user switches to Compare, but a category link opens on the overview.
-    setMonthlyCompareMonth(subMonths(month, 1));
+    setMonthlyCompareMonth(null);
     setMonthlyReportMode("overview");
     setMonthlyReportSelectedDate("");
     setMonthlyReportCategoryId(categoryId);
@@ -1841,11 +1841,13 @@ export function useAppState() {
     setMonthlyReportQuery,
     monthlyReportFiltersOpen,
     setMonthlyReportFiltersOpen,
-    monthlyReportFilterCount,
     monthlyReportFilterChips,
     clearMonthlyReportFilters,
     monthlyReportSubcategories,
     monthlyReportFilteredTx,
+    monthlyCompareFilteredTx,
+    reportSearchOpen,
+    setReportSearchOpen,
     monthlyReportSelectedDate,
     monthlyReportDetailTx,
     monthlyReportDetailTotal,
@@ -1862,7 +1864,6 @@ export function useAppState() {
     monthlyReportAccountRows,
     monthlyReportTrendSeries,
     monthlyReportComparisonRows,
-    monthlyComparisonCurrentTotal,
     monthlyComparisonCompareTotal,
     monthlyComparisonDelta,
     monthlyComparisonDeltaPercent,

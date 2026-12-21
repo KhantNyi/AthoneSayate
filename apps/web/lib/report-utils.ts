@@ -65,3 +65,14 @@ export function applyReportDrilldown(
   if (target.accountId !== undefined) next.accountId = target.accountId;
   return next;
 }
+
+/** Stop at each month's last day instead of drawing a fictitious extra day for February. */
+export function cumulativeSpending(transactions: Transaction[], days: number) {
+  const totals = Array<number>(days).fill(0);
+  for (const tx of transactions) {
+    const day = Number(tx.occurredOn.slice(-2));
+    totals[day - 1] += tx.amount;
+  }
+  for (let i = 1; i < days; i++) totals[i] += totals[i - 1];
+  return totals;
+}

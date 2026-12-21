@@ -103,10 +103,10 @@ const fixture = {
         };
         const activateMonth = async (monthKey, target, key) => {
           const locator = page.locator(`[data-report-month="${monthKey}"][data-report-target="${target}"]`);
-          await locator.scrollIntoViewIfNeeded();
+          // Keep the full chart clear of the sticky header and floating dock before tapping.
+          await locator.evaluate(node => node.closest('.recharts-wrapper').scrollIntoView({ block: 'center', behavior: 'instant' }));
           const before = await page.evaluate(() => ({ scrolls: window.reportTransactionScrolls }));
-          // Measure where the graph sits on screen: a cleared filter chip above it changes
-          // the scroll offset, and the browser compensates to keep the graph in place.
+          // Measure screen position after scrolling the target into view.
           const graphTop = () => page.locator('[data-report-target="label"]').first().evaluate(node => node.getBoundingClientRect().top);
           const topBefore = await graphTop();
           const choices = await page.locator('[data-report-target="label"]').evaluateAll(nodes => nodes.map(node => node.dataset.reportMonth));
@@ -118,8 +118,14 @@ const fixture = {
           const after = await page.evaluate(() => ({ scrolls: window.reportTransactionScrolls, focus: document.activeElement?.id }));
           assert.equal(after.scrolls, before.scrolls, 'Month selection must not request a transaction-list scroll');
           assert.notEqual(after.focus, 'report-transactions-title', 'Month selection must not move focus to transactions');
-          assert(Math.abs(await graphTop() - topBefore) < 2, 'Month selection must stay at the graph');
+          const topAfter = await graphTop();
+          assert(Math.abs(topAfter - topBefore) < 2, `Month selection must stay at the graph (${topBefore} to ${topAfter})`);
         };
+        const group = name => width < 640 && ['Categories', 'Subcategories', 'Accounts'].includes(name)
+          ? page.getByRole('combobox', { name: 'Breakdown' }).selectOption(name)
+          : page.getByRole('button', { name, exact: true }).click();
+        const expand = name => page.locator('.insight-row').filter({ hasText: name }).click();
+        const trend = page.getByRole('combobox', { name: 'Spending trend period' });
         const clear = () => details.getByRole('button', { name: 'Clear filters', exact: true }).click();
         await month.fill('2026-01');
         await assertSelection('January 2026 transactions', 70, 744);
@@ -128,6 +134,7 @@ const fixture = {
         assert.equal(await rows().count(), 50);
         await details.getByRole('button', { name: 'Show more', exact: true }).click();
         assert.equal(await rows().count(), 70);
+        await group('Subcategories');
         await activate(page.getByRole('button', { name: 'View Meal expenses', exact: true }), 'Enter');
         await assertSelection('January 2026 transactions', 66, 696.75);
         await assertFocus();
@@ -135,6 +142,7 @@ const fixture = {
         assert((await rows().allTextContents()).every(text => text.includes('Food / Meal')));
         await details.getByRole('button', { name: 'Show more', exact: true }).click();
         assert.equal(await rows().count(), 66);
+        await group('Subcategories');
         await activate(page.getByRole('button', { name: 'View Meal expenses', exact: true }));
         await assertFocus();
         assert.equal(await rows().count(), 50, 'Repeating a drill-down resets the batch without toggling it off');
@@ -142,19 +150,22 @@ const fixture = {
         await assertSelection('January 2026 transactions', 70, 744);
         assert.equal(await details.getByRole('button', { name: 'Remove Meal filter', exact: true }).count(), 0);
 
+        await group('Categories');
         await activate(page.getByRole('button', { name: 'View Food expenses', exact: true }));
         await assertSelection('January 2026 transactions', 68, 724.25);
         await assertFocus();
+        await group('Accounts');
         await activate(page.getByRole('button', { name: 'View Card account expenses', exact: true }));
         await assertSelection('January 2026 transactions', 1, 20);
         await clear();
 
+        await trend.selectOption('daily');
         const day = page.locator('[data-report-day="2026-01-01"]');
         await activate(day, ' ');
         await assertSelection('Jan 1, 2026 transactions', 35, 383.75);
         await assertFocus();
         assert((await rows().allTextContents()).every(text => text.includes('Jan 1')));
-        assert((await page.getByText('Total expenses', { exact: true }).locator('..').textContent()).includes('744'), 'Day selection must keep summary metrics monthly');
+        assert((await page.getByText('Total spent', { exact: true }).locator('..').textContent()).includes('744'), 'Day selection must keep summary metrics monthly');
         await details.getByRole('button', { name: 'Remove Jan 1, 2026 filter', exact: true }).click();
         await assertSelection('January 2026 transactions', 70, 744);
         await activate(page.locator('[data-report-day="2026-01-31"]'));
@@ -162,6 +173,7 @@ const fixture = {
         await details.getByRole('button', { name: 'Back to charts', exact: true }).click();
         assert(await page.getByRole('heading', { name: 'Expense breakdowns' }).evaluate(node => node === document.activeElement));
 
+        await trend.selectOption('months');
         // Graph months behave like the top selector, retain position, and allow switching back.
         await activateMonth('2025-12-01', 'label', 'Enter');
         await assertSelection('December 2025 transactions', 4, 37.5);
@@ -177,9 +189,23 @@ const fixture = {
 
         // Compare rows, bars, total cards, absent subcategories, and zero values.
         await month.fill('2026-01');
-        const compare = () => page.getByRole('button', { name: 'compare', exact: true }).click();
+        const compare = () => page.getByRole('button', { name: 'Compare', exact: true }).click();
         await compare();
         await page.locator('input[type="month"]:visible').last().fill('2025-12');
+        const second = page.getByLabel('Compare to', { exact: true });
+        await month.fill('2024-02');
+        assert.equal(await second.inputValue(), '2025-12', 'Changing the first month must not move the second');
+        await second.fill('2026-01');
+        assert.equal(await month.inputValue(), '2024-02');
+        await group('Swap months');
+        assert.equal(await month.inputValue(), '2026-01');
+        assert.equal(await second.inputValue(), '2024-02');
+        assert(!(await page.locator('.insight-panel').first().textContent()).includes('%'), 'Zero baseline has no percent change');
+        await second.fill('2025-12');
+        await page.waitForSelector('.recharts-line-curve');
+        assert.equal(await page.locator('.recharts-line-curve').count(), 2);
+        await page.screenshot({ path: `artifacts/ui/report-compare-${width}.png` });
+        await expand('Food');
         let choice = page.getByRole('button', { name: 'View Food expenses for December 2025', exact: true }).filter({ visible: true });
         await activate(choice.first());
         await assertSelection('December 2025 transactions', 4, 37.5);
@@ -187,33 +213,37 @@ const fixture = {
         await clear();
         await month.fill('2026-01');
         await compare();
+        await expand('Travel');
         choice = page.getByRole('button', { name: 'View Travel expenses for December 2025', exact: true }).filter({ visible: true });
         await activate(choice.last(), 'Enter');
         await assertSelection('December 2025 transactions', 0, 0);
         await clear();
         await month.fill('2026-01');
+        await group('Categories');
         await activate(page.getByRole('button', { name: 'View Food expenses', exact: true }));
         await compare();
+        await expand('No subcategory');
         await activate(page.getByRole('button', { name: 'View No subcategory expenses for January 2026', exact: true }).filter({ visible: true }).first());
         await assertSelection('January 2026 transactions', 1, 7.5);
         await assertFocus();
         assert(await details.getByRole('button', { name: 'Remove No subcategory filter', exact: true }).isVisible());
         await compare();
+        await expand('No subcategory');
         await activate(page.getByRole('button', { name: 'View No subcategory expenses for December 2025', exact: true }).filter({ visible: true }).last());
         await assertSelection('December 2025 transactions', 0, 0);
         await clear();
 
         // Manual top filters compose with shortcuts and share the trend's predicate.
         await month.fill('2026-01');
+        await group('Subcategories');
         await activate(page.getByRole('button', { name: 'View Meal expenses', exact: true }));
+        if (width < 768) await group('Search expenses');
         await page.getByRole('textbox', { name: 'Search monthly expenses', exact: true }).filter({ visible: true }).fill(' Lunch ');
-        if (width < 768) {
-          await page.getByRole('button', { name: /^Filters/ }).click();
-          const filters = page.getByRole('dialog', { name: 'Report filters' });
-          await filters.getByRole('button', { name: 'Recurring', exact: true }).click();
-          await filters.getByRole('button', { name: 'Apply', exact: true }).click();
-          await page.waitForFunction(() => !document.querySelector('dialog[open]'));
-        } else await page.getByRole('combobox', { name: 'Report recurring filter', exact: true }).selectOption('recurring');
+        await group('Filters');
+        const filters = page.getByRole('dialog', { name: 'Report filters' });
+        await filters.getByRole('button', { name: 'Recurring', exact: true }).click();
+        await filters.getByRole('button', { name: 'Apply', exact: true }).click();
+        await page.waitForFunction(() => !document.querySelector('dialog[open]'));
         await assertSelection('January 2026 transactions', 1, 30.5);
         const decemberBar = page.locator('[data-report-month="2025-12-01"][data-report-target="bar"]');
         const decemberAmount = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' }).format(12);
@@ -244,6 +274,7 @@ const fixture = {
         await activateMonth('2026-01-01', 'bar');
         await assertSelection('January 2026 transactions', 70, 744);
         await page.screenshot({ path: `artifacts/ui/report-month-selection-${width}.png` });
+        await group('Subcategories');
         await activate(page.getByRole('button', { name: 'View Meal expenses', exact: true }));
         assert(await heading.evaluate(node => node === document.activeElement), 'Normal-motion drill-down must focus details');
         await page.waitForFunction(() => {

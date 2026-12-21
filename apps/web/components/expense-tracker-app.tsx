@@ -6,7 +6,7 @@ import { Modal } from "./modal";
 import { createPopupMotion, GlassLight, GlassNav, useAnimatedPresence } from "./glass-motion";
 import { PwaExperience } from "./pwa-experience";
 import { slideMonth } from "./motion";
-import { ArrowLeft, CheckCircle2, CircleAlert, CloudOff, LogIn, LogOut, Plus, RefreshCw, Settings, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, CircleAlert, CloudOff, LogIn, LogOut, Plus, RefreshCw, Search, Settings, SlidersHorizontal, X } from "lucide-react";
 import { currency } from "@athonesayate/shared/metrics";
 import { AppProvider } from "./app-context";
 import { Celebration, Mascot } from "./companion";
@@ -44,6 +44,9 @@ export function ExpenseTrackerApp({ session, onRequestAuth }: ExpenseTrackerAppP
     toggleTheme,
     activeTab,
     activeNavKey,
+    reportSearchOpen,
+    setReportSearchOpen,
+    setMonthlyReportFiltersOpen,
     chooseTab,
     navigateTab,
     openNav,
@@ -358,6 +361,18 @@ export function ExpenseTrackerApp({ session, onRequestAuth }: ExpenseTrackerAppP
                   <Settings size={17} />
                 </button>
               </div>
+              {activeTab === "reports" && (
+                <div className="flex gap-2 md:hidden">
+                  <button type="button" className="liquid-control grid size-11 place-items-center rounded-xl border border-ink/10 text-ink/70"
+                    aria-label="Search expenses" aria-expanded={reportSearchOpen} onClick={() => setReportSearchOpen(!reportSearchOpen)}>
+                    <Search size={18} />
+                  </button>
+                  <button type="button" className="liquid-control grid size-11 place-items-center rounded-xl border border-ink/10 text-ink/70"
+                    aria-label="Filters" onClick={() => setMonthlyReportFiltersOpen(true)}>
+                    <SlidersHorizontal size={18} />
+                  </button>
+                </div>
+              )}
               {/* Below desktop there is no sidebar, so the gear opens a menu that also holds sign-out. */}
               <button
                 ref={moreButton}

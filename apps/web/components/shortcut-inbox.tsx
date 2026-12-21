@@ -4,7 +4,7 @@ import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { ArrowRight, CheckCircle2, ChevronUp, Ellipsis, Landmark, Layers, LayoutGrid, Trash2 } from "lucide-react";
 import { frequentCategories, preciseCurrency } from "@athonesayate/shared/metrics";
 import { useApp } from "./app-context";
-import { resolveCategoryIcon } from "./category-icon";
+import { CategoryIcon } from "./category-icon";
 import { Mascot } from "./companion";
 import { Modal } from "./modal";
 
@@ -139,7 +139,6 @@ export function ShortcutInbox() {
             </div>
             <div className="grid grid-cols-3 gap-2" aria-busy={busy}>
               {(hasMore && !expanded ? categories.slice(0, 5) : categories).map(category => {
-                const Icon = resolveCategoryIcon(category.name, category.icon);
                 return (
                   <button type="button" key={category.id} disabled={busy} className={tile}
                     onClick={async () => {
@@ -150,7 +149,7 @@ export function ShortcutInbox() {
                       }
                     }}>
                     <span className={symbol + " import-symbol"} style={{ "--category-color": category.color } as CSSProperties}>
-                      <Icon size={19} aria-hidden />
+                      <CategoryIcon name={category.name} icon={category.icon} bare size="md" />
                     </span>
                     <span className="max-w-full [overflow-wrap:anywhere]">{categoryLabel(category.name)}</span>
                   </button>
