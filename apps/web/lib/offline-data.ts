@@ -243,7 +243,7 @@ function enqueue(fn: QueuedMutation["fn"], args: unknown[]) {
 }
 
 const replayHandlers = {
-  setImportCategory: (args: unknown[]) => remote.setImportCategory(args[0] as string, args[1] as string | null, args[2] as string | null),
+  setImportCategory: (args: unknown[]) => remote.setImportCategory(...args as Parameters<typeof remote.setImportCategory>),
   createTransaction: (args: unknown[]) => remote.createTransaction(args[0] as NewTransactionInput),
   updateTransaction: (args: unknown[]) => remote.updateTransaction(args[0] as string, args[1] as UpdateTransactionInput),
   removeTransaction: (args: unknown[]) => remote.removeTransaction(args[0] as string),
@@ -412,11 +412,15 @@ export async function createTransaction(input: NewTransactionInput): Promise<Tra
   );
 }
 
-export async function setImportCategory(transaction: Transaction, categoryId: string | null): Promise<Transaction> {
+export async function setImportCategory(transaction: Transaction, categoryId: string | null, subcategoryId?: string): Promise<Transaction> {
+  // Append the subcategory values so existing three-argument queue entries still replay.
+  const args: Parameters<typeof remote.setImportCategory> = [
+    transaction.id, transaction.categoryId ?? null, categoryId, transaction.subcategoryId ?? null, subcategoryId ?? null
+  ];
   return runMutation(
     "setImportCategory",
-    [transaction.id, transaction.categoryId ?? null, categoryId],
-    () => ({ ...transaction, categoryId: categoryId ?? undefined }),
+    args,
+    () => ({ ...transaction, categoryId: categoryId ?? undefined, subcategoryId }),
     (data, result) => {
       data.transactions = data.transactions.map(tx => tx.id === result.id ? result : tx);
     }

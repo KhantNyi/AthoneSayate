@@ -51,7 +51,8 @@ Run once with the network step enabled while the phone is unlocked and approve a
 
 ## Review and recovery
 
-- **Home** shows one uncategorized import at a time. Tap a frequent expense category or open **All categories**. Skip rotates through pending payments. Use **Activity → Uncategorized** to see them together. Edit a transaction in Activity to add a note, choose a subcategory or correct the date.
+- **Home** shows one uncategorized import at a time. Tap a category or open **More**. If the category has subcategories, pick one or tap **No subcategory** to save. Tap the back arrow to change categories. Categories without subcategories save immediately.
+- **Skip** moves to the next pending payment without saving. **Undo** clears both selections. Use **Activity → Uncategorized** to see all pending imports together.
 - Each import counts toward total spending immediately. Assigning a category updates that same transaction and the relevant category budget.
 - The server returns `saved` or `duplicate`. By default, equal amounts with the same import credential in one fixed 10-second interval share an import ID. Two distinct purchases can be grouped together in that interval. A retry across an interval boundary can create another expense. Check Activity before retrying and add any missing purchase manually. Older Shortcuts that send a request key still use that key for duplicate detection.
 - Shortcuts needs network access. The PWA's offline queue covers edits within the app. It cannot retry an external automation. Check Activity before resending a failed payment, especially around midnight.

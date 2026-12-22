@@ -1,8 +1,8 @@
 "use client";
 
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CheckCircle2, ChevronUp, Ellipsis, Landmark, Layers, LayoutGrid, Trash2 } from "lucide-react";
-import { frequentCategories, preciseCurrency } from "@athonesayate/shared/metrics";
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronUp, Ellipsis, Landmark, Layers, LayoutGrid, Trash2 } from "lucide-react";
+import { frequentCategories, frequentSubcategories, preciseCurrency } from "@athonesayate/shared/metrics";
 import { useApp } from "./app-context";
 import { CategoryIcon } from "./category-icon";
 import { Mascot } from "./companion";
@@ -24,13 +24,14 @@ const tile = "flex min-h-[76px] flex-col items-center justify-center gap-1.5 rou
 const symbol = "grid size-9 place-items-center rounded-xl";
 
 export function ShortcutInbox() {
-  const { language, transactions, accounts, displayCategories, categoryLabel, categorizeImport,
+  const { language, transactions, accounts, displayCategories, subcategories, categoryLabel, categorizeImport,
     savingTransactionId, deleteTransaction, chooseTab } = useApp();
   const [currentId, setCurrentId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [tileOrder, setTileOrder] = useState<string[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [menu, setMenu] = useState<"options" | "confirm" | null>(null);
-  const [lastPick, setLastPick] = useState<{ id: string; categoryId: string } | null>(null);
+  const [lastPick, setLastPick] = useState<{ id: string; categoryId: string; subcategoryId?: string } | null>(null);
   const pending = useMemo(() => transactions
     .filter(tx => tx.shortcutReceivedAt && tx.type === "expense" && !tx.categoryId)
     .sort((a, b) => Date.parse(b.shortcutReceivedAt!) - Date.parse(a.shortcutReceivedAt!)), [transactions]);
@@ -51,18 +52,22 @@ export function ShortcutInbox() {
 
   const my = language === "my";
   const busy = !!savingTransactionId;
-  const saved = lastPick && transactions.find(tx => tx.id === lastPick.id && tx.categoryId === lastPick.categoryId);
+  const saved = lastPick && transactions.find(tx =>
+    tx.id === lastPick.id && tx.categoryId === lastPick.categoryId && tx.subcategoryId === lastPick.subcategoryId
+  );
   const savedCategory = saved && displayCategories.find(category => category.id === saved.categoryId);
+  const savedSubcategory = saved && subcategories.find(item => item.id === saved.subcategoryId);
   const feedback = saved && savedCategory && (
     <div className="flex items-center gap-2 px-4 text-sm font-medium">
       <CheckCircle2 size={18} className="shrink-0 text-moss" aria-hidden />
       <span role="status" className="min-w-0 truncate">
-        {preciseCurrency.format(saved.amount)} · {categoryLabel(savedCategory.name)}
+        {preciseCurrency.format(saved.amount)} · {categoryLabel(savedCategory.name)}{savedSubcategory && ` / ${savedSubcategory.name}`}
       </span>
       <button type="button" disabled={busy} className="ml-auto min-h-11 shrink-0 px-2 font-semibold text-river"
         onClick={async () => {
           if (await categorizeImport(saved, null)) {
             setCurrentId(saved.id);
+            setCategoryId("");
             setLastPick(null);
             setExpanded(false);
           }
@@ -81,6 +86,9 @@ export function ShortcutInbox() {
 
   const index = Math.max(0, pending.findIndex(tx => tx.id === currentId));
   const tx = pending[index];
+  const selected = tx.id === currentId && categories.find(category => category.id === categoryId);
+  const choices = selected ? frequentSubcategories(subcategories, transactions, selected.id) : [];
+  const choosingSubcategory = selected && choices.length > 0;
   const account = accounts.find(item => item.id === tx.accountId);
   const amount = preciseCurrency.format(tx.amount);
   const hasMore = categories.length > 6;
@@ -88,8 +96,17 @@ export function ShortcutInbox() {
 
   function advance() {
     setCurrentId(pending.length > 1 ? pending[(index + 1) % pending.length].id : "");
+    setCategoryId("");
     if (pending.length === 1) setTileOrder([]);
     setExpanded(false);
+  }
+
+  async function savePick(categoryId: string, subcategoryId?: string) {
+    if (await categorizeImport(tx, categoryId, subcategoryId)) {
+      if (!tileOrder.length && pending.length > 1) setTileOrder(categories.map(item => item.id));
+      setLastPick({ id: tx.id, categoryId, subcategoryId });
+      advance();
+    }
   }
 
   return (
@@ -130,22 +147,46 @@ export function ShortcutInbox() {
           </div>
           <div className="mx-4 min-w-0 border-t border-ink/10 pb-4 md:mx-0 md:border-l md:border-t-0 md:px-5 md:py-3">
             <div className="flex min-h-14 items-center justify-between gap-2">
-              <h3 className="font-display text-base font-semibold">{my ? "ဘာအတွက် သုံးခဲ့တာလဲ။" : "What was this for?"}</h3>
+              <h3 aria-live="polite" className="font-display text-base font-semibold">
+                {choosingSubcategory
+                  ? (my ? "အမျိုးအစားခွဲ ရွေးပါ" : "Choose a subcategory")
+                  : (my ? "ဘာအတွက် သုံးခဲ့တာလဲ။" : "What was this for?")}
+              </h3>
               {pending.length > 1 && (
                 <button type="button" disabled={busy} onClick={advance} className="flex min-h-11 shrink-0 items-center gap-1 px-1 text-sm font-medium text-river">
                   {my ? "နောက်တစ်ခု" : "Skip"} <ArrowRight size={15} aria-hidden />
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-3 gap-2" aria-busy={busy}>
-              {(hasMore && !expanded ? categories.slice(0, 5) : categories).map(category => {
-                return (
+            {choosingSubcategory ? (
+              <div className="grid grid-cols-2 gap-2" aria-busy={busy}>
+                <button type="button" disabled={busy} onClick={() => setCategoryId("")}
+                  className="col-span-full flex min-h-11 items-center gap-2 text-left text-sm font-semibold text-river">
+                  <ArrowLeft size={16} className="shrink-0" aria-hidden />
+                  <span className="sr-only">{my ? "အမျိုးအစား ပြောင်းရန်" : "Change category"}</span>
+                  <span className="[overflow-wrap:anywhere]">{categoryLabel(selected.name)}</span>
+                </button>
+                {choices.map(item => (
+                  <button type="button" key={item.id} disabled={busy} onClick={() => savePick(selected.id, item.id)}
+                    className="min-h-12 rounded-2xl bg-ink/[.05] px-2 py-2 text-sm font-medium transition [overflow-wrap:anywhere] hover:bg-ink/10 disabled:opacity-50">
+                    {item.name}
+                  </button>
+                ))}
+                <button type="button" disabled={busy} onClick={() => savePick(selected.id)}
+                  className="col-span-full min-h-11 text-sm font-medium text-ink/65">
+                  {my ? "အမျိုးအစားခွဲ မသတ်မှတ်ပါ" : "No subcategory"}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2" aria-busy={busy}>
+                {(hasMore && !expanded ? categories.slice(0, 5) : categories).map(category => (
                   <button type="button" key={category.id} disabled={busy} className={tile}
-                    onClick={async () => {
-                      if (await categorizeImport(tx, category.id)) {
-                        if (!tileOrder.length && pending.length > 1) setTileOrder(categories.map(item => item.id));
-                        setLastPick({ id: tx.id, categoryId: category.id });
-                        advance();
+                    onClick={() => {
+                      if (subcategories.some(item => item.categoryId === category.id)) {
+                        setCurrentId(tx.id);
+                        setCategoryId(category.id);
+                      } else {
+                        void savePick(category.id);
                       }
                     }}>
                     <span className={symbol + " import-symbol"} style={{ "--category-color": category.color } as CSSProperties}>
@@ -153,20 +194,20 @@ export function ShortcutInbox() {
                     </span>
                     <span className="max-w-full [overflow-wrap:anywhere]">{categoryLabel(category.name)}</span>
                   </button>
-                );
-              })}
-              {hasMore && (
-                <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className={tile}>
-                  <span className={symbol + " bg-ink/5 text-ink/65"}><ExpandIcon size={19} aria-hidden /></span>
-                  {expanded ? (my ? "လျှော့ပြရန်" : "Less") : (my ? "အားလုံး" : "More")}
-                </button>
-              )}
-              {!categories.length && (
-                <button type="button" className="col-span-full min-h-11 text-sm font-medium text-river" onClick={() => chooseTab("settings")}>
-                  {my ? "အမျိုးအစား ထည့်ရန်" : "Add an expense category"}
-                </button>
-              )}
-            </div>
+                ))}
+                {hasMore && (
+                  <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className={tile}>
+                    <span className={symbol + " bg-ink/5 text-ink/65"}><ExpandIcon size={19} aria-hidden /></span>
+                    {expanded ? (my ? "လျှော့ပြရန်" : "Less") : (my ? "အားလုံး" : "More")}
+                  </button>
+                )}
+                {!categories.length && (
+                  <button type="button" className="col-span-full min-h-11 text-sm font-medium text-river" onClick={() => chooseTab("settings")}>
+                    {my ? "အမျိုးအစား ထည့်ရန်" : "Add an expense category"}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
         {feedback && <div className="border-t border-ink/10">{feedback}</div>}

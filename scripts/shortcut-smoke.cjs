@@ -148,7 +148,7 @@ async function run() {
   const incoming = { id: "b" };
   assert.deepEqual(mergeNewImports([edited], [{ id: "a" }, incoming]), [incoming, edited]);
 
-  // Quick pick only writes the category, including an explicit null for Undo.
+  // Quick pick and Undo write both fields together and preserve unrelated edits.
   const row = {
     id: "b", amount: 248, type: "expense", shortcut_import_id: "sample",
     created_at: "2026-12-18T08:17:00Z", category_id: null, subcategory_id: null
@@ -161,7 +161,7 @@ async function run() {
         let matches = true;
         let patch;
         return {
-          update(values) { assert.deepEqual(Object.keys(values), ["category_id"]); patch = values; return this; },
+          update(values) { assert.deepEqual(Object.keys(values), ["category_id", "subcategory_id"]); patch = values; return this; },
           eq(key, value) { matches &&= row[key] === value; return this; },
           is(key, value) { return this.eq(key, value); },
           not(key, op, value) { assert.equal(op, "is"); matches &&= row[key] !== value; return this; },
@@ -174,16 +174,55 @@ async function run() {
   const review = load("apps/web/lib/offline-data.ts", {
     "@athonesayate/shared/supabase-data": remote, "./demo-data": {}
   });
-  const picked = await review.setImportCategory(incoming, "food");
+  const picked = await review.setImportCategory(incoming, "food", "lunch");
   assert.equal(picked.categoryId, "food");
+  assert.equal(picked.subcategoryId, "lunch");
+  row.subcategory_id = "coffee";
+  await assert.rejects(review.setImportCategory(picked, null), /expense has changed/);
+  assert.equal(row.subcategory_id, "coffee");
+  row.subcategory_id = "lunch";
   const undone = await review.setImportCategory(picked, null);
   assert.equal(row.category_id, null);
+  assert.equal(row.subcategory_id, null);
   assert.equal(undone.categoryId, undefined);
+  assert.equal(undone.subcategoryId, undefined);
   assert.equal(undone.shortcutReceivedAt, row.created_at);
   assert.equal(undone.amount, 248);
+  const categoryOnly = await review.setImportCategory(undone, "food");
+  assert.equal(row.subcategory_id, null);
   row.category_id = "transport";
-  await assert.rejects(review.setImportCategory(picked, null), /expense has changed/);
+  await assert.rejects(review.setImportCategory(categoryOnly, null), /expense has changed/);
   assert.equal(row.category_id, "transport");
+
+  // Exercise the optimistic result and the serialized queue without a real browser.
+  row.category_id = null;
+  const storage = new Map();
+  global.window = {};
+  global.localStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) };
+  Object.defineProperty(global, "navigator", { configurable: true, value: { onLine: false } });
+  const offline = load("apps/web/lib/offline-data.ts", {
+    "@athonesayate/shared/supabase-data": {
+      setImportCategory(...args) {
+        if (!navigator.onLine) throw new Error("Failed to fetch");
+        return remote.setImportCategory(...args);
+      }
+    }, "./demo-data": {}
+  });
+  offline.setActiveUser("sample");
+  const queued = await offline.setImportCategory(undone, "food", "lunch");
+  assert.equal(queued.subcategoryId, "lunch");
+  assert.equal(row.category_id, null);
+  navigator.onLine = true;
+  await offline.replayQueue();
+  assert.equal(row.category_id, "food");
+  assert.equal(row.subcategory_id, "lunch");
+  navigator.onLine = false;
+  const queuedUndo = await offline.setImportCategory(queued, null);
+  assert.equal(queuedUndo.subcategoryId, undefined);
+  navigator.onLine = true;
+  await offline.replayQueue();
+  assert.equal(row.category_id, null);
+  assert.equal(row.subcategory_id, null);
   console.log("Shortcut checks passed.");
 }
 
