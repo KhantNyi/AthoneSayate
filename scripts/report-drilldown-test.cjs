@@ -57,6 +57,27 @@ assert.equal(matching.filter(tx => tx.occurredOn.startsWith('2025-12')).reduce((
 assert.equal(matching.filter(tx => tx.occurredOn.startsWith('2026-01')).reduce((sum, tx) => sum + tx.amount, 0), 20.5);
 assert.equal(matching.filter(tx => tx.occurredOn.startsWith('2026-02')).length, 0);
 
+const categories = context.categories.map(category => ({ ...category, kind: 'expense' }));
+const january = select({}).filter(tx => tx.occurredOn.startsWith('2026-01'));
+const december = [...matching.slice(0, 1), { categoryId: 'travel', amount: 12 }];
+const compare = bySubcategory => loaded.exports.compareReportSpending(
+  january, december, categories, context.subcategories, bySubcategory
+);
+assert.deepEqual(compare(false).map(row => [row.category.id, row.deltaAmount]), [
+  ['food', 45.25], ['travel', -4]
+]);
+const breakdown = compare(true);
+assert.deepEqual(breakdown.map(row => [row.category.id, row.subcategoryId, row.currentSpent, row.compareSpent]), [
+  ['food', 'meal', 50.5, 10.25], ['travel', NO_SUBCATEGORY, 0, 12],
+  ['travel', 'taxi', 8, 0], ['food', NO_SUBCATEGORY, 5, 0]
+]);
+for (const row of breakdown) {
+  const target = { categoryId: row.category.id, subcategoryId: row.subcategoryId };
+  const filters = applyReportDrilldown(all, target, context.subcategories);
+  const expenses = january.filter(createReportExpenseMatcher(filters, context));
+  assert.equal(expenses.reduce((sum, tx) => sum + tx.amount, 0), row.currentSpent);
+}
+
 const leapMonth = cumulativeSpending([
   { occurredOn: '2024-02-29', amount: 2.5 },
   { occurredOn: '2024-02-01', amount: 3 },

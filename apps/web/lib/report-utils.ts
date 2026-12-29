@@ -2,6 +2,49 @@ import type { Account, Category, Subcategory, Transaction } from "@athonesayate/
 
 export const NO_SUBCATEGORY = "none";
 
+/** Both months are already filtered. Keep unassigned expenses separate for each parent. */
+export function compareReportSpending(
+  current: Transaction[], previous: Transaction[], categories: Category[], subcategories: Subcategory[],
+  bySubcategory: boolean
+) {
+  const parents = new Map(categories.map(category => [category.id, category]));
+  const names = new Map(subcategories.map(item => [item.id, item.name]));
+  const totals = new Map<string, {
+    id: string;
+    category: Category;
+    subcategoryId?: string;
+    name: string;
+    currentSpent: number;
+    compareSpent: number;
+  }>();
+
+  function sum(transactions: Transaction[], field: "currentSpent" | "compareSpent") {
+    for (const tx of transactions) {
+      const category = parents.get(tx.categoryId ?? "");
+      if (!category || category.kind !== "expense") continue;
+      const subcategoryId = bySubcategory ? tx.subcategoryId || NO_SUBCATEGORY : undefined;
+      const id = JSON.stringify([category.id, subcategoryId]);
+      let row = totals.get(id);
+      if (!row) {
+        row = {
+          id, category, subcategoryId,
+          name: !subcategoryId ? category.name : subcategoryId === NO_SUBCATEGORY
+            ? "No subcategory" : names.get(subcategoryId) ?? "Unknown subcategory",
+          currentSpent: 0, compareSpent: 0
+        };
+        totals.set(id, row);
+      }
+      row[field] += tx.amount;
+    }
+  }
+  sum(current, "currentSpent");
+  sum(previous, "compareSpent");
+  return [...totals.values()]
+    .filter(row => row.currentSpent > 0 || row.compareSpent > 0)
+    .map(row => ({ ...row, deltaAmount: row.currentSpent - row.compareSpent }))
+    .sort((a, b) => Math.abs(b.deltaAmount) - Math.abs(a.deltaAmount));
+}
+
 export type ReportFilters = {
   categoryId: string;
   subcategoryId: string;

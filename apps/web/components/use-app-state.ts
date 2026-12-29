@@ -579,98 +579,9 @@ export function useAppState() {
     };
   }), [reportExpenseTx, monthlyReportTrendMonths]);
   const monthlyCompareFilteredTx = useMemo(() => monthTransactions(reportExpenseTx, monthlyCompareMonth), [reportExpenseTx, monthlyCompareMonth]);
-  const monthlyReportComparisonRows = useMemo(() => {
-    if (monthlyReportCategoryId === "all") {
-      return monthlyReportCategories
-        .filter((category) => category.kind === "expense")
-        .map((category) => {
-          const currentSpent = monthlyReportFilteredTx
-            .filter((tx) => tx.categoryId === category.id)
-            .reduce((sum, tx) => sum + tx.amount, 0);
-          const compareSpent = monthlyCompareFilteredTx
-            .filter((tx) => tx.categoryId === category.id)
-            .reduce((sum, tx) => sum + tx.amount, 0);
-
-          return {
-            id: category.id,
-            categoryId: category.id,
-            subcategoryId: undefined,
-            name: category.name,
-            categoryName: category.name,
-            icon: category.icon,
-            color: category.color,
-            currentSpent,
-            compareSpent,
-            deltaAmount: currentSpent - compareSpent,
-            deltaPercent: percentDelta(currentSpent, compareSpent)
-          };
-        })
-        .filter((row) => row.currentSpent > 0 || row.compareSpent > 0)
-        .sort((a, b) => Math.abs(b.deltaAmount) - Math.abs(a.deltaAmount));
-    }
-
-    const selectedCategoryForReport = monthlyReportCategories.find((category) => category.id === monthlyReportCategoryId);
-    const sourceSubcategories = subcategories.filter((subcategory) => (
-      subcategory.categoryId === monthlyReportCategoryId &&
-      (monthlyReportSubcategoryId === "all" || subcategory.id === monthlyReportSubcategoryId)
-    ));
-    const rows = sourceSubcategories.map((subcategory) => {
-      const currentSpent = monthlyReportFilteredTx
-        .filter((tx) => tx.subcategoryId === subcategory.id)
-        .reduce((sum, tx) => sum + tx.amount, 0);
-      const compareSpent = monthlyCompareFilteredTx
-        .filter((tx) => tx.subcategoryId === subcategory.id)
-        .reduce((sum, tx) => sum + tx.amount, 0);
-
-      return {
-        id: subcategory.id,
-        categoryId: subcategory.categoryId,
-        subcategoryId: subcategory.id,
-        name: subcategory.name,
-        categoryName: selectedCategoryForReport?.name ?? "",
-        icon: selectedCategoryForReport?.icon ?? "",
-        color: selectedCategoryForReport?.color ?? "#64748b",
-        currentSpent,
-        compareSpent,
-        deltaAmount: currentSpent - compareSpent,
-        deltaPercent: percentDelta(currentSpent, compareSpent)
-      };
-    });
-    const hasUncategorizedSpend = (monthlyReportSubcategoryId === "all" || monthlyReportSubcategoryId === NO_SUBCATEGORY) && [...monthlyReportFilteredTx, ...monthlyCompareFilteredTx].some((tx) => (
-      tx.categoryId === monthlyReportCategoryId && !tx.subcategoryId
-    ));
-
-    if (hasUncategorizedSpend) {
-      const currentSpent = monthlyReportFilteredTx
-        .filter((tx) => tx.categoryId === monthlyReportCategoryId && !tx.subcategoryId)
-        .reduce((sum, tx) => sum + tx.amount, 0);
-      const compareSpent = monthlyCompareFilteredTx
-        .filter((tx) => tx.categoryId === monthlyReportCategoryId && !tx.subcategoryId)
-        .reduce((sum, tx) => sum + tx.amount, 0);
-
-      rows.push({
-        id: `${monthlyReportCategoryId}-uncategorized`,
-        categoryId: monthlyReportCategoryId,
-        subcategoryId: NO_SUBCATEGORY,
-        name: "No subcategory",
-        categoryName: selectedCategoryForReport?.name ?? "",
-        icon: selectedCategoryForReport?.icon ?? "",
-        color: selectedCategoryForReport?.color ?? "#64748b",
-        currentSpent,
-        compareSpent,
-        deltaAmount: currentSpent - compareSpent,
-        deltaPercent: percentDelta(currentSpent, compareSpent)
-      });
-    }
-
-    return rows
-      .filter((row) => row.currentSpent > 0 || row.compareSpent > 0)
-      .sort((a, b) => Math.abs(b.deltaAmount) - Math.abs(a.deltaAmount));
-  }, [monthlyCompareFilteredTx, monthlyReportCategories, monthlyReportCategoryId, monthlyReportFilteredTx, monthlyReportSubcategoryId, subcategories]);
   const monthlyComparisonCompareTotal = useMemo(() => monthlyCompareFilteredTx.reduce((sum, tx) => sum + tx.amount, 0), [monthlyCompareFilteredTx]);
   const monthlyComparisonDelta = monthlyReportTotal - monthlyComparisonCompareTotal;
   const monthlyComparisonDeltaPercent = percentDelta(monthlyReportTotal, monthlyComparisonCompareTotal);
-  const monthlyComparisonMaxSpend = Math.max(...monthlyReportComparisonRows.map((row) => Math.max(row.currentSpent, row.compareSpent)), 1);
   // Recurring rules with stale due dates caught up to the present, so a bill
   // that slipped into a past month still shows (and pays) as this month's.
   const scheduledRules = useMemo(() => recurringRules.map((rule) => ({ ...rule, nextDueOn: normalizedNextDueOn(rule) })), [recurringRules]);
@@ -1864,11 +1775,9 @@ export function useAppState() {
     monthlyReportSubcategoryRows,
     monthlyReportAccountRows,
     monthlyReportTrendSeries,
-    monthlyReportComparisonRows,
     monthlyComparisonCompareTotal,
     monthlyComparisonDelta,
     monthlyComparisonDeltaPercent,
-    monthlyComparisonMaxSpend,
     // transactions
     query,
     setQuery,
