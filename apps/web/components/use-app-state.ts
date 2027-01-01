@@ -1000,7 +1000,7 @@ export function useAppState() {
     await saveTransactionEdit(transaction, transactionDrafts[transaction.id] ?? transactionToDraft(transaction));
   }
 
-  async function categorizeImport(transaction: Transaction, categoryId: string | null, subcategoryId?: string) {
+  async function categorizeImport(transaction: Transaction, categoryId: string | null, subcategoryId?: string, notes?: string) {
     if (!transaction.shortcutReceivedAt || transaction.type !== "expense" || savingTransactionId) return false;
     if (categoryId === null && !transaction.categoryId) return false;
     if (categoryId !== null && transaction.categoryId) return false;
@@ -1008,7 +1008,7 @@ export function useAppState() {
     try {
       setSavingTransactionId(transaction.id);
       clearActionAlert();
-      const updated = await setImportCategory(transaction, categoryId, subcategoryId);
+      const updated = await setImportCategory(transaction, categoryId, subcategoryId, notes);
       setTransactions(current => current.map(tx => tx.id === updated.id ? updated : tx));
       setTransactionDrafts(current => ({ ...current, [updated.id]: transactionToDraft(updated) }));
       return true;

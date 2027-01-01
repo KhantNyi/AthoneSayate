@@ -24,9 +24,10 @@ const tile = "flex min-h-[76px] flex-col items-center justify-center gap-1.5 rou
 const symbol = "grid size-9 place-items-center rounded-xl";
 
 export function ShortcutInbox() {
-  const { language, transactions, accounts, displayCategories, subcategories, categoryLabel, categorizeImport,
+  const { language, t, transactions, accounts, displayCategories, subcategories, categoryLabel, categorizeImport,
     savingTransactionId, deleteTransaction, chooseTab } = useApp();
   const [currentId, setCurrentId] = useState("");
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [categoryId, setCategoryId] = useState("");
   const [tileOrder, setTileOrder] = useState<string[]>([]);
   const [expanded, setExpanded] = useState(false);
@@ -102,7 +103,12 @@ export function ShortcutInbox() {
   }
 
   async function savePick(categoryId: string, subcategoryId?: string) {
-    if (await categorizeImport(tx, categoryId, subcategoryId)) {
+    if (await categorizeImport(tx, categoryId, subcategoryId, notes[tx.id]?.trim())) {
+      setNotes(current => {
+        const next = { ...current };
+        delete next[tx.id];
+        return next;
+      });
       if (!tileOrder.length && pending.length > 1) setTileOrder(categories.map(item => item.id));
       setLastPick({ id: tx.id, categoryId, subcategoryId });
       advance();
@@ -144,6 +150,14 @@ export function ShortcutInbox() {
               </div>
               <Mascot mood="proud" size={92} className="-mt-4 w-[clamp(4rem,23vw,5.75rem)]" />
             </div>
+            <input key={tx.id} disabled={busy} value={notes[tx.id] ?? tx.notes ?? ""}
+              placeholder={t.optionalNote} aria-label={t.optionalNote}
+              onChange={event => {
+                const value = event.target.value;
+                setCurrentId(tx.id);
+                setNotes(current => ({ ...current, [tx.id]: value }));
+              }}
+              className="mt-3 h-11 w-full rounded-xl border border-ink/10 bg-white px-3 text-base focus:border-river focus:outline-none" />
           </div>
           <div className="mx-4 min-w-0 border-t border-ink/10 pb-4 md:mx-0 md:border-l md:border-t-0 md:px-5 md:py-3">
             <div className="flex min-h-14 items-center justify-between gap-2">

@@ -370,13 +370,17 @@ export async function setImportCategory(
   previousCategoryId: string | null,
   categoryId: string | null,
   previousSubcategoryId: string | null = null,
-  subcategoryId: string | null = null
+  subcategoryId: string | null = null,
+  note?: { previous: string; value: string }
 ): Promise<Transaction> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("Missing Supabase environment variables.");
 
-  const query = supabase.from("transactions").update({ category_id: categoryId, subcategory_id: subcategoryId })
+  const query = supabase.from("transactions").update({
+    category_id: categoryId, subcategory_id: subcategoryId, ...(note && { notes: note.value })
+  })
     .eq("id", id).eq("type", "expense").not("shortcut_import_id", "is", null);
+  if (note) query.eq("notes", note.previous);
   if (previousCategoryId === null) query.is("category_id", null);
   else query.eq("category_id", previousCategoryId);
   if (previousSubcategoryId === null) query.is("subcategory_id", null);

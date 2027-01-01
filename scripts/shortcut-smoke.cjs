@@ -150,7 +150,7 @@ async function run() {
 
   // Quick pick and Undo write both fields together and preserve unrelated edits.
   const row = {
-    id: "b", amount: 248, type: "expense", shortcut_import_id: "sample",
+    id: "b", amount: 248, type: "expense", shortcut_import_id: "sample", notes: "",
     created_at: "2026-12-18T08:17:00Z", category_id: null, subcategory_id: null
   };
   const remote = load("packages/shared/src/supabase-data.ts", {
@@ -161,7 +161,11 @@ async function run() {
         let matches = true;
         let patch;
         return {
-          update(values) { assert.deepEqual(Object.keys(values), ["category_id", "subcategory_id"]); patch = values; return this; },
+          update(values) {
+            assert.deepEqual(Object.keys(values), ["category_id", "subcategory_id", ...("notes" in values ? ["notes"] : [])]);
+            patch = values;
+            return this;
+          },
           eq(key, value) { matches &&= row[key] === value; return this; },
           is(key, value) { return this.eq(key, value); },
           not(key, op, value) { assert.equal(op, "is"); matches &&= row[key] !== value; return this; },
@@ -174,7 +178,11 @@ async function run() {
   const review = load("apps/web/lib/offline-data.ts", {
     "@athonesayate/shared/supabase-data": remote, "./demo-data": {}
   });
-  const picked = await review.setImportCategory(incoming, "food", "lunch");
+  row.notes = "Edited elsewhere";
+  await assert.rejects(review.setImportCategory(incoming, "food", "lunch", "Lunch"), /expense has changed/);
+  row.notes = "";
+  const picked = await review.setImportCategory(incoming, "food", "lunch", "Lunch");
+  assert.equal(picked.notes, "Lunch");
   assert.equal(picked.categoryId, "food");
   assert.equal(picked.subcategoryId, "lunch");
   row.subcategory_id = "coffee";
@@ -182,6 +190,7 @@ async function run() {
   assert.equal(row.subcategory_id, "coffee");
   row.subcategory_id = "lunch";
   const undone = await review.setImportCategory(picked, null);
+  assert.equal(undone.notes, "Lunch");
   assert.equal(row.category_id, null);
   assert.equal(row.subcategory_id, null);
   assert.equal(undone.categoryId, undefined);
@@ -209,12 +218,14 @@ async function run() {
     }, "./demo-data": {}
   });
   offline.setActiveUser("sample");
-  const queued = await offline.setImportCategory(undone, "food", "lunch");
+  const queued = await offline.setImportCategory(undone, "food", "lunch", "Team lunch");
+  assert.equal(queued.notes, "Team lunch");
   assert.equal(queued.subcategoryId, "lunch");
   assert.equal(row.category_id, null);
   navigator.onLine = true;
   await offline.replayQueue();
   assert.equal(row.category_id, "food");
+  assert.equal(row.notes, "Team lunch");
   assert.equal(row.subcategory_id, "lunch");
   navigator.onLine = false;
   const queuedUndo = await offline.setImportCategory(queued, null);
@@ -223,6 +234,7 @@ async function run() {
   await offline.replayQueue();
   assert.equal(row.category_id, null);
   assert.equal(row.subcategory_id, null);
+  assert.equal(row.notes, "Team lunch");
   console.log("Shortcut checks passed.");
 }
 

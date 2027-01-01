@@ -412,15 +412,18 @@ export async function createTransaction(input: NewTransactionInput): Promise<Tra
   );
 }
 
-export async function setImportCategory(transaction: Transaction, categoryId: string | null, subcategoryId?: string): Promise<Transaction> {
-  // Append the subcategory values so existing three-argument queue entries still replay.
+export async function setImportCategory(transaction: Transaction, categoryId: string | null, subcategoryId?: string, notes?: string): Promise<Transaction> {
+  // Append only changed notes so older queued picks and Undo leave notes alone.
   const args: Parameters<typeof remote.setImportCategory> = [
     transaction.id, transaction.categoryId ?? null, categoryId, transaction.subcategoryId ?? null, subcategoryId ?? null
   ];
+  if (notes !== undefined && notes !== (transaction.notes ?? "")) {
+    args.push({ previous: transaction.notes ?? "", value: notes });
+  }
   return runMutation(
     "setImportCategory",
     args,
-    () => ({ ...transaction, categoryId: categoryId ?? undefined, subcategoryId }),
+    () => ({ ...transaction, categoryId: categoryId ?? undefined, subcategoryId, notes: notes ?? transaction.notes }),
     (data, result) => {
       data.transactions = data.transactions.map(tx => tx.id === result.id ? result : tx);
     }

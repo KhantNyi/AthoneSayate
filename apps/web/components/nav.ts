@@ -22,8 +22,8 @@ export const planTabs = ["budgets", "recurring", "goals"] as const satisfies rea
  */
 export const navItems = [
   { key: "dashboard", label: "home", icon: House, tabs: ["dashboard"] },
-  { key: "transactions", label: "activity", icon: ReceiptText, tabs: ["transactions"] },
   { key: "plan", label: "plan", icon: ListChecks, tabs: planTabs },
+  { key: "transactions", label: "activity", icon: ReceiptText, tabs: ["transactions"] },
   { key: "reports", label: "insights", icon: ChartPie, tabs: ["reports"] }
 ] as const satisfies readonly { key: string; label: string; icon: unknown; tabs: readonly TabKey[] }[];
 
